@@ -1,39 +1,46 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
-using McMaster.Extensions.CommandLineUtils;
 using YamlDotNet.RepresentationModel;
 
 namespace Umber;
 
-public class Program
+static class Program
 {
-    public static int Main(string[] args) => CommandLineApplication.Execute<Program>(args);
-
-    [Option(ShortName = "f")]
-    public string FileRef { get; }
-
-    [Option(ShortName = "c")]
-    public string ChartVersion { get; }
-
-    private void OnExecute()
+    static int Main(string[] args)
     {
-        if (string.IsNullOrWhiteSpace(FileRef) || File.Exists(FileRef) == false)
+        string? fileRef = null;
+        string? chartVersion = null;
+
+        for (int i = 0; i < args.Length - 1; i++)
         {
-            Console.WriteLine("Template file not found.");
-            return;
+            if (args[i] == "-f") fileRef = args[i + 1];
+            else if (args[i] == "-c") chartVersion = args[i + 1];
         }
 
-        var args = ChartVersion.Split(',', StringSplitOptions.RemoveEmptyEntries);
-        var charts = args.Where(a => a.Contains('=', StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(fileRef) || !File.Exists(fileRef))
+        {
+            Console.WriteLine("Template file not found.");
+            return 1;
+        }
+
+        if (string.IsNullOrWhiteSpace(chartVersion))
+        {
+            Console.WriteLine("No chart versions specified.");
+            return 1;
+        }
+
+        var charts = chartVersion.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Where(a => a.Contains('='))
             .Select(c =>
             {
-                var s = c.Split('=', StringSplitOptions.RemoveEmptyEntries);
+                var s = c.Split('=', 2, StringSplitOptions.RemoveEmptyEntries);
                 return (Name: s[0], Version: s[1]);
-            });
+            })
+            .ToList();
 
         var yaml = new YamlStream();
-        using (var file = File.OpenText(FileRef))
+        using (var file = File.OpenText(fileRef))
         {
             yaml.Load(file);
         }
@@ -52,9 +59,11 @@ public class Program
             }
         }
 
-        using var output = File.OpenWrite(FileRef);
+        using var output = File.OpenWrite(fileRef);
         output.SetLength(0);
         using var sw = new StreamWriter(output);
         yaml.Save(sw, false);
+
+        return 0;
     }
 }
